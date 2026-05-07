@@ -17,6 +17,8 @@
 모든 Route에 지연 시뮬레이션 적용 (`200 + Math.random() * 600ms`).
 POST/DELETE는 추가로 15% 확률 실패 시뮬레이션 (`src/app/api/_store.ts`).
 
+> **구현 상태**: 전체 구현 완료 (PR #6)
+
 ---
 
 ## Supabase 스키마
@@ -102,6 +104,13 @@ POST/DELETE는 추가로 15% 확률 실패 시뮬레이션 (`src/app/api/_store.
 - 현재 유효 계수: `valid_to IS NULL`
 - 과거 계수 조회: `valid_from <= yearMonth AND (valid_to IS NULL OR valid_to >= yearMonth)`
 - 히스토리 유지: 구 계수는 `valid_to`를 설정하고, 신규 계수를 INSERT
+
+---
+
+## supabase-js 타입 호환 주의사항
+
+`database.ts`의 각 테이블 정의에 `Relationships: []` 필드가 필수다.
+supabase-js v2의 `GenericTable` 타입이 이 필드를 요구하며, 없으면 `.insert()` 파라미터 타입이 `never[]`로 추론된다.
 
 ---
 
