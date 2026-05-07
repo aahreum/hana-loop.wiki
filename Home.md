@@ -1,1 +1,13 @@
-Welcome to the hana-loop wiki!
+# HanaLoop Carbon Dashboard Wiki
+
+> 탄소 배출 관리 대시보드 프로젝트 문서
+
+---
+
+## 프로젝트 개요 문서
+
+- [프로젝트 구조](./프로젝트-구조) — FSD 레이어, 디렉토리 구조, 파일 추가 규칙
+- [아키텍처](./아키텍처) — 상태 관리, 데이터 흐름, 렌더링 전략
+- [API 설계](./API-설계) — API Routes, Supabase 스키마, OpenAPI/Swagger
+- [디자인 시스템](./디자인-시스템) — 디자인 토큰, 컬러, 컴포넌트 규칙
+- [탄소 도메인](./탄소-도메인) — Scope 1/2/3, 배출계수, 계산 공식
