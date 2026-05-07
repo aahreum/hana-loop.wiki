@@ -6,8 +6,8 @@
 |--------|------|------|
 | GET | `/api/companies` | 회사 목록 조회 |
 | GET | `/api/activities` | 활동 데이터 목록 조회 (필터 지원) |
-| POST | `/api/activities` | 활동 데이터 생성 + 배출량 계산 저장 |
-| DELETE | `/api/activities/[id]` | 활동 데이터 삭제 |
+| POST | `/api/activities` | 활동 데이터 생성 + 배출량 계산 저장 (RPC 트랜잭션) |
+| DELETE | `/api/activities/[id]` | 활동 데이터 삭제 (emission_results CASCADE 자동 삭제) |
 | GET | `/api/emission-factors` | 배출계수 목록 조회 |
 | GET | `/api/emission-results` | 배출량 결과 조회 (회사/기간 필터) |
 | GET | `/api/posts` | 공시 게시물 목록 조회 |
@@ -104,6 +104,31 @@ POST/DELETE는 추가로 15% 확률 실패 시뮬레이션 (`src/app/api/_store.
 - 현재 유효 계수: `valid_to IS NULL`
 - 과거 계수 조회: `valid_from <= yearMonth AND (valid_to IS NULL OR valid_to >= yearMonth)`
 - 히스토리 유지: 구 계수는 `valid_to`를 설정하고, 신규 계수를 INSERT
+
+---
+
+## POST /api/activities — 트랜잭션 처리
+
+`activities` + `emission_results` 저장은 `create_activity_with_emission` PostgreSQL 함수(RPC)로 처리.
+중간 단계 실패 시 전체 롤백 보장. `scope`는 서버가 `emission_factors.scope`에서 자동 결정.
+
+```ts
+// 클라이언트 입력 — scope 불필요
+const input: CreateActivityInput = {
+  companyId, date, type, description, factorCategory, quantity, unit
+};
+
+// RPC 단일 호출로 트랜잭션 처리
+await supabaseAdmin.rpc('create_activity_with_emission', {
+  p_company_id: input.companyId,
+  p_date: input.date,
+  // ...
+});
+```
+
+에러 코드:
+- `FACTOR_NOT_FOUND` → 422 (배출계수 없음)
+- 그 외 → 500
 
 ---
 
