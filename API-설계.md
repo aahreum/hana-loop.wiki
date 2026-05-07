@@ -4,11 +4,18 @@
 
 | 메서드 | 경로 | 설명 |
 |--------|------|------|
+| GET | `/api/companies` | 회사 목록 조회 |
 | GET | `/api/activities` | 활동 데이터 목록 조회 (필터 지원) |
 | POST | `/api/activities` | 활동 데이터 생성 + 배출량 계산 저장 |
 | DELETE | `/api/activities/[id]` | 활동 데이터 삭제 |
 | GET | `/api/emission-factors` | 배출계수 목록 조회 |
-| GET | `/api/dashboard` | 대시보드 집계 데이터 |
+| GET | `/api/emission-results` | 배출량 결과 조회 (회사/기간 필터) |
+| GET | `/api/posts` | 공시 게시물 목록 조회 |
+| POST | `/api/posts` | 공시 게시물 생성 |
+| DELETE | `/api/posts/[id]` | 공시 게시물 삭제 |
+
+모든 Route에 지연 시뮬레이션 적용 (`200 + Math.random() * 600ms`).
+POST/DELETE는 추가로 15% 확률 실패 시뮬레이션 (`src/app/api/_store.ts`).
 
 ---
 
@@ -20,20 +27,7 @@
 |------|------|------|
 | id | uuid | PK |
 | name | text | 회사명 |
-| created_at | timestamptz | 생성일 |
-
-### activities
-
-| 컬럼 | 타입 | 설명 |
-|------|------|------|
-| id | uuid | PK |
-| company_id | uuid | FK → companies |
-| year_month | text | YYYY-MM 형식 |
-| type | text | 활동 유형 |
-| description | text | 활동 설명 |
-| quantity | numeric | 활동량 |
-| unit | text | 단위 |
-| scope | int | 1, 2, 3 |
+| country | text | 국가 (기본값 'KR') |
 | created_at | timestamptz | 생성일 |
 
 ### emission_factors
@@ -41,10 +35,37 @@
 | 컬럼 | 타입 | 설명 |
 |------|------|------|
 | id | uuid | PK |
-| activity_type | text | 활동 유형 |
+| category | text | 머신 키 (e.g. `electricity_kepco`) |
+| name | text | 표시 레이블 (e.g. `전기 (한국전력 기본값)`) |
+| activity_type | activity_type_enum | 활동 유형 |
 | factor | numeric | 배출계수 (kgCO2e/단위) |
-| valid_from | text | 유효 시작 월 |
-| valid_to | text | 유효 종료 월 (NULL = 현재) |
+| unit | text | 단위 |
+| scope | int | 1, 2, 3 |
+| valid_from | text | 유효 시작 월 (YYYY-MM) |
+| valid_to | text\|null | 유효 종료 월 (NULL = 현재 활성) |
+| source | text | 출처 |
+| created_at | timestamptz | 생성일 |
+
+유니크 제약: `(category) WHERE valid_to IS NULL` — 카테고리당 활성 계수 1개만 허용.
+
+### activities
+
+| 컬럼 | 타입 | 설명 |
+|------|------|------|
+| id | uuid | PK |
+| company_id | uuid | FK → companies |
+| date | date | 활동일 (YYYY-MM-DD) |
+| year_month | text | YYYY-MM (BEFORE INSERT 트리거로 자동 설정) |
+| type | activity_type_enum | 활동 유형 |
+| description | text | 활동 설명 |
+| factor_category | text | 사용 배출계수 카테고리 |
+| quantity | numeric | 활동량 |
+| unit | text | 단위 |
+| scope | int | 1, 2, 3 |
+| created_at | timestamptz | 생성일 |
+
+> `year_month`는 PostgreSQL GENERATED ALWAYS 대신 BEFORE INSERT/UPDATE 트리거로 구현.
+> `to_char(date, 'YYYY-MM')` 함수가 STABLE(로케일 의존)이어서 IMMUTABLE 요건 불충족.
 
 ### emission_results
 
@@ -53,8 +74,26 @@
 | id | uuid | PK |
 | activity_id | uuid | FK → activities |
 | factor_id | uuid | FK → emission_factors |
-| emission_kg | numeric | 배출량 (kgCO2e) |
+| company_id | uuid | FK → companies |
+| year_month | text | YYYY-MM |
+| quantity | numeric | 활동량 |
+| factor | numeric | 적용 배출계수 스냅샷 |
+| emission_kg_co2e | numeric | 배출량 (kgCO2e) |
+| scope | int | 1, 2, 3 |
 | calculated_at | timestamptz | 계산 시각 |
+
+활동 저장 시 함께 저장. 배출계수 변경 시 재계산 가능 (원본 `activities`는 불변).
+
+### posts
+
+| 컬럼 | 타입 | 설명 |
+|------|------|------|
+| id | uuid | PK |
+| title | text | 게시물 제목 |
+| resource_uid | uuid | FK → companies |
+| date_time | text | YYYY-MM 형식 |
+| content | text | 내용 |
+| created_at | timestamptz | 생성일 |
 
 ---
 
@@ -62,6 +101,23 @@
 
 - 현재 유효 계수: `valid_to IS NULL`
 - 과거 계수 조회: `valid_from <= yearMonth AND (valid_to IS NULL OR valid_to >= yearMonth)`
+- 히스토리 유지: 구 계수는 `valid_to`를 설정하고, 신규 계수를 INSERT
+
+---
+
+## API 클라이언트
+
+`src/shared/lib/api.ts` — 브라우저용 fetch 래퍼.
+
+```ts
+import { api } from '@/shared/lib/api';
+
+const companies = await api.getCompanies();
+const activities = await api.getActivities({ companyId, yearMonth });
+await api.createActivity(input);
+```
+
+모든 오류는 `ApiError` 클래스로 래핑 (`status`, `message` 포함).
 
 ---
 
