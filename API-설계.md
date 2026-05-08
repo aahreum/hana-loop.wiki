@@ -206,3 +206,22 @@ swagger-ui-react 가 브라우저 DOM API에 의존하기 때문이다.
 2. `shared/lib/openapi.ts` 의 `registry.register('Name', Schema)` 에 추가
 3. 새 엔드포인트라면 `registry.registerPath()` 로 path 정의
 4. 빌드 → `/docs` 에서 자동 반영 확인
+
+### `/docs` 페이지 레이아웃 분리
+
+`/docs` 는 swagger-ui-react 의 라이트 테마와 사이드바(다크) 가 시각 충돌해서, `app/(app)/` route group 밖에 별도로 둔다. 자체 `app/docs/layout.tsx` 가 미니 헤더(HanaLoop 로고 + "대시보드로" 링크)만 들고 본문은 흰 배경 풀폭으로 렌더링한다. 자세한 책임 분리는 [아키텍처](아키텍처) 페이지의 "Route Group 분리" 섹션 참조.
+
+---
+
+## 공통 스키마 — `YearMonthSchema`
+
+YYYY-MM 형식은 12군데 이상에서 쓰이므로 `shared/types/common.ts` 에 단일 출처를 두고 모든 곳에서 import 한다.
+
+```ts
+// shared/types/common.ts
+export const YearMonthSchema = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'YYYY-MM 형식이어야 합니다');
+```
+
+월 범위(01-12) 를 정규식으로 강제해 `2026-99` 같은 잘못된 입력을 거부한다. `activity / emission / factor / post` 스키마와 `openapi.ts` 의 query 검증이 모두 이 스키마를 사용한다.
