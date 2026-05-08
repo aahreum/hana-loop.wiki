@@ -50,6 +50,11 @@ POST/DELETE는 추가로 15% 확률 실패 시뮬레이션 (`src/app/api/_store.
 
 유니크 제약: `(category) WHERE valid_to IS NULL` — 카테고리당 활성 계수 1개만 허용.
 
+`activity_type_enum` 값: `electricity` / `raw_material` / `transport` (과제 스펙 기준 3개).
+초기 마이그레이션엔 `fuel`/`waste`가 포함되어 있었으나 스펙 정합성을 위해
+`20260508000000_remove_fuel_waste_from_activity_type.sql` 에서 enum을 재생성하며 제거.
+이때 enum 시그니처를 사용하는 `create_activity_with_emission` RPC를 명시적으로 drop 후 재생성한다.
+
 ### activities
 
 | 컬럼 | 타입 | 설명 |
