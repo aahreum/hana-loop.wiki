@@ -4,6 +4,12 @@
 
 ---
 
+## 진입점
+
+- [README](https://github.com/aahreum/hana-loop/blob/main/README.md) — 프로젝트 소개, 빠른 시작, 주요 설계 결정 13개, AI 활용 분담
+
+---
+
 ## 프로젝트 개요 문서
 
 - [프로젝트 구조](./프로젝트-구조) — FSD 레이어, 디렉토리 구조, 파일 추가 규칙
