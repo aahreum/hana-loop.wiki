@@ -8,11 +8,12 @@
 | GET | `/api/activities` | 활동 데이터 목록 조회 (필터 지원) |
 | POST | `/api/activities` | 활동 데이터 생성 + 배출량 계산 저장 (RPC 트랜잭션) |
 | DELETE | `/api/activities/[id]` | 활동 데이터 삭제 (emission_results CASCADE 자동 삭제) |
-| GET | `/api/emission-factors` | 배출계수 목록 조회 |
+| GET | `/api/factors` | 배출계수 목록 조회 |
 | GET | `/api/emission-results` | 배출량 결과 조회 (회사/기간 필터) |
 | GET | `/api/posts` | 공시 게시물 목록 조회 |
 | POST | `/api/posts` | 공시 게시물 생성 |
 | DELETE | `/api/posts/[id]` | 공시 게시물 삭제 |
+| GET | `/api/docs` | OpenAPI 3.0 JSON spec (Zod 스키마에서 자동 생성, `force-static`) |
 
 모든 Route에 지연 시뮬레이션 적용 (`200 + Math.random() * 600ms`).
 POST/DELETE는 추가로 15% 확률 실패 시뮬레이션 (`src/app/api/_store.ts`).
@@ -162,6 +163,46 @@ await api.createActivity(input);
 
 ## OpenAPI / Swagger
 
-- `zod-to-openapi`로 Zod 스키마에서 자동 생성
-- `/docs` 경로에서 swagger-ui-react로 확인
-- 새 스키마 추가 시 `shared/lib/openapi.ts`에 등록 필수
+### 자동 생성 흐름
+
+```
+shared/types/*.ts (Zod 스키마)
+  → shared/lib/openapi.ts (OpenAPIRegistry 등록 + OpenApiGeneratorV3)
+    → /api/docs (force-static JSON spec)
+      → /docs (swagger-ui-react 시각화)
+```
+
+`@asteasolutions/zod-to-openapi`의 `extendZodWithOpenApi(z)` 적용 후
+스키마 10종(`Scope`, `ActivityType`, `Company`, `CreateActivityInput`, `Activity`,
+`EmissionFactor`, `EmissionResult`, `GhgEmission`, `CreatePostInput`, `Post`)을
+`registry.register()` 로 등록하고, 9개 엔드포인트를 `registry.registerPath()` 로 정의한다.
+
+### 등록 위치 — 단일 진입점
+
+각 `shared/types/*.ts` 파일에서 `.openapi()` 를 호출하지 않고, 모든 OpenAPI 메타데이터는
+`shared/lib/openapi.ts` 한 곳에서 처리한다.
+
+| 방식 | 장점 | 단점 |
+| --- | --- | --- |
+| 타입 파일에 분산 | 도메인 응집 | `extendZodWithOpenApi(z)` 호출 시점 강결합, 번들·테스트 부담 |
+| **단일 진입점 (현재)** | 타입 파일은 순수 Zod 유지, OpenAPI는 한곳에서 관리 | 스키마-엔드포인트가 분리됨 |
+
+### `/api/docs` — `force-static`
+
+OpenAPI spec은 빌드 산출물의 일부로 처리한다. 매 요청마다 generate 하지 않고,
+`export const dynamic = 'force-static'` 로 빌드 시 1회 prerender.
+스키마가 바뀌면 재빌드 필요.
+
+### `/docs` 페이지 — 서버 컴포넌트 + dynamic ssr:false
+
+`app/docs/page.tsx` 는 서버 컴포넌트(CLAUDE.md 규칙 준수)로 유지하고,
+`features/api-docs/container/SwaggerDocsContainer` 가 `next/dynamic` + `ssr: false` 로
+`SwaggerDocsView` (`'use client'` + swagger-ui-react) 를 클라이언트 전용 로드한다.
+swagger-ui-react 가 브라우저 DOM API에 의존하기 때문이다.
+
+### 신규 스키마 추가 시 절차
+
+1. `shared/types/*.ts` 에 Zod 스키마 작성 (메타데이터 추가 불필요)
+2. `shared/lib/openapi.ts` 의 `registry.register('Name', Schema)` 에 추가
+3. 새 엔드포인트라면 `registry.registerPath()` 로 path 정의
+4. 빌드 → `/docs` 에서 자동 반영 확인
